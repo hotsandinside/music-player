@@ -1,0 +1,362 @@
+package com.vanya.player.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.vanya.player.model.Book
+import com.vanya.player.model.BookProgress
+import com.vanya.player.model.Category
+import com.vanya.player.model.LibraryState
+import com.vanya.player.model.Playlist
+import com.vanya.player.model.Track
+import com.vanya.player.util.NaturalOrder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** Вся библиотека: найденные файлы, разделение музыка/книги, плейлисты, прогресс книг. */
+object Library {
+    private lateinit var app: Context
+    private lateinit var prefs: SharedPreferences
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var cacheJob: Job? = null
+
+    private val _tracks = MutableStateFlow<List<Track>>(emptyList())
+    private val _loaded = MutableStateFlow(false)
+    private val _overrides = MutableStateFlow<Map<String, Category>>(emptyMap())
+    private val _hidden = MutableStateFlow<Set<String>>(emptySet())
+
+    private val _scanning = MutableStateFlow(false)
+    val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
+
+    private val _lastScan = MutableStateFlow(0L)
+    val lastScan: StateFlow<Long> = _lastScan.asStateFlow()
+
+    private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
+    val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
+
+    private val _played = MutableStateFlow<Set<String>>(emptySet())
+    val played: StateFlow<Set<String>> = _played.asStateFlow()
+
+    private val _progress = MutableStateFlow<Map<String, BookProgress>>(emptyMap())
+    val progress: StateFlow<Map<String, BookProgress>> = _progress.asStateFlow()
+
+    val state: StateFlow<LibraryState> =
+        combine(_tracks, _overrides, _hidden, _loaded) { t, o, h, l -> build(t, o, h, l) }
+            .stateIn(scope, SharingStarted.Eagerly, LibraryState.EMPTY)
+
+    var bookSpeed: Float
+        get() = prefs.getFloat("book_speed", 1f)
+        set(v) {
+            prefs.edit().putFloat("book_speed", v).apply()
+        }
+
+    fun getString(key: String, def: String): String = prefs.getString(key, def) ?: def
+    fun putString(key: String, value: String) {
+        prefs.edit().putString(key, value).apply()
+    }
+
+    fun init(context: Context) {
+        app = context.applicationContext
+        prefs = app.getSharedPreferences("library", Context.MODE_PRIVATE)
+        _overrides.value = loadOverrides()
+        _hidden.value = prefs.getStringSet("hidden", emptySet())?.toSet() ?: emptySet()
+        _played.value = prefs.getStringSet("played", emptySet())?.toSet() ?: emptySet()
+        _playlists.value = loadPlaylists()
+        _progress.value = loadProgress()
+        _lastScan.value = prefs.getLong("last_scan", 0L)
+        cacheJob = scope.launch {
+            _tracks.value = loadCache()
+            _loaded.value = true
+        }
+    }
+
+    // ---------- Сканирование ----------
+
+    fun rescan() {
+        if (!::app.isInitialized) return
+        if (_scanning.value) return
+        _scanning.value = true
+        scope.launch {
+            try {
+                cacheJob?.join()
+                val files = Scanner.listAudioFiles(app)
+                val old = _tracks.value.associateBy { it.path }
+                val firstScan = !prefs.getBoolean("scanned_once", false)
+                val now = System.currentTimeMillis()
+                val result = ArrayList<Track>(files.size)
+                var fresh = 0
+                for (f in files) {
+                    val path = f.absolutePath
+                    val modified = f.lastModified()
+                    val size = f.length()
+                    val prev = old[path]
+                    if (prev != null && prev.modified == modified && prev.size == size) {
+                        result += prev
+                        continue
+                    }
+                    val meta = Scanner.readMeta(f)
+                    result += Track(
+                        path = path,
+                        title = meta.title,
+                        artist = meta.artist,
+                        album = meta.album,
+                        durationMs = meta.durationMs,
+                        modified = modified,
+                        size = size,
+                        firstSeen = prev?.firstSeen ?: if (firstScan) modified else now,
+                        autoCategory = Scanner.autoCategory(path, meta.durationMs),
+                    )
+                    fresh++
+                    if (firstScan && fresh % 30 == 0) _tracks.value = ArrayList(result)
+                }
+                _tracks.value = result
+                saveCache(result)
+                _lastScan.value = now
+                prefs.edit().putBoolean("scanned_once", true).putLong("last_scan", now).apply()
+            } catch (_: Exception) {
+            } finally {
+                _scanning.value = false
+            }
+        }
+    }
+
+    // ---------- Разделение на музыку и книги ----------
+
+    private val GENERIC_FOLDERS = setOf(
+        "download", "downloads", "telegram", "telegram audio", "telegram documents",
+        "music", "audiobooks", "audiobook", "аудиокниги", "аудіокниги", "аудиокнига",
+        "books", "книги", "bluetooth", "documents", "audio", "media", "0", "recordings",
+    )
+    private val SD_ROOT = Regex("[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}")
+
+    private fun build(
+        tracks: List<Track>,
+        overrides: Map<String, Category>,
+        hidden: Set<String>,
+        loaded: Boolean,
+    ): LibraryState {
+        val music = ArrayList<Track>()
+        val bookTracks = ArrayList<Track>()
+        val hiddenTracks = ArrayList<Track>()
+        for (t in tracks) {
+            if (t.path in hidden) {
+                hiddenTracks += t
+                continue
+            }
+            if ((overrides[t.path] ?: t.autoCategory) == Category.MUSIC) music += t else bookTracks += t
+        }
+        return LibraryState(music, groupBooks(bookTracks), hiddenTracks, loaded)
+    }
+
+    /** Папка с главами = одна книга. Файлы в общих папках (Загрузки, Telegram) — отдельные книги. */
+    private fun groupBooks(list: List<Track>): List<Book> {
+        val out = ArrayList<Book>()
+        for ((folder, items) in list.groupBy { it.folderPath }) {
+            val name = folder.substringAfterLast('/')
+            val generic = items.size == 1 || name.lowercase() in GENERIC_FOLDERS || SD_ROOT.matches(name)
+            if (generic) {
+                for (t in items) out += Book(t.path, t.title, t.artist, listOf(t))
+            } else {
+                val sorted = items.sortedWith(compareBy(NaturalOrder) { it.fileName })
+                val albums = sorted.map { it.album }.filter { it.isNotBlank() }.distinct()
+                val title = if (albums.size == 1) albums[0] else name
+                val author = sorted.firstOrNull { it.artist.isNotBlank() }?.artist ?: ""
+                out += Book(folder, title, author, sorted)
+            }
+        }
+        return out
+    }
+
+    fun setCategory(paths: Collection<String>, category: Category) {
+        _overrides.update { m -> m.toMutableMap().apply { paths.forEach { put(it, category) } } }
+        val o = JSONObject()
+        _overrides.value.forEach { (k, v) -> o.put(k, if (v == Category.BOOK) "B" else "M") }
+        prefs.edit().putString("overrides", o.toString()).apply()
+    }
+
+    private fun loadOverrides(): Map<String, Category> = try {
+        val o = JSONObject(prefs.getString("overrides", "{}") ?: "{}")
+        val m = HashMap<String, Category>()
+        o.keys().forEach { k -> m[k] = if (o.getString(k) == "B") Category.BOOK else Category.MUSIC }
+        m
+    } catch (_: Exception) {
+        emptyMap()
+    }
+
+    // ---------- Скрытые и прослушанные ----------
+
+    fun hide(paths: Collection<String>) {
+        _hidden.update { it + paths }
+        prefs.edit().putStringSet("hidden", HashSet(_hidden.value)).apply()
+    }
+
+    fun unhide(path: String) {
+        _hidden.update { it - path }
+        prefs.edit().putStringSet("hidden", HashSet(_hidden.value)).apply()
+    }
+
+    fun markPlayed(path: String) {
+        if (path in _played.value) return
+        _played.update { it + path }
+        prefs.edit().putStringSet("played", HashSet(_played.value)).apply()
+    }
+
+    // ---------- Плейлисты ----------
+
+    fun createPlaylist(name: String, firstPath: String? = null): String {
+        val id = System.currentTimeMillis().toString()
+        _playlists.update { it + Playlist(id, name, listOfNotNull(firstPath)) }
+        savePlaylists()
+        return id
+    }
+
+    fun addToPlaylist(id: String, path: String) {
+        _playlists.update { list ->
+            list.map { if (it.id == id && path !in it.paths) it.copy(paths = it.paths + path) else it }
+        }
+        savePlaylists()
+    }
+
+    fun removeFromPlaylist(id: String, path: String) {
+        _playlists.update { list -> list.map { if (it.id == id) it.copy(paths = it.paths - path) else it } }
+        savePlaylists()
+    }
+
+    fun deletePlaylist(id: String) {
+        _playlists.update { list -> list.filter { it.id != id } }
+        savePlaylists()
+    }
+
+    private fun savePlaylists() {
+        val arr = JSONArray()
+        for (p in _playlists.value) {
+            arr.put(JSONObject().apply {
+                put("id", p.id)
+                put("name", p.name)
+                put("paths", JSONArray(p.paths))
+            })
+        }
+        prefs.edit().putString("playlists", arr.toString()).apply()
+    }
+
+    private fun loadPlaylists(): List<Playlist> = try {
+        val arr = JSONArray(prefs.getString("playlists", "[]") ?: "[]")
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            val ps = o.getJSONArray("paths")
+            Playlist(o.getString("id"), o.getString("name"), (0 until ps.length()).map { ps.getString(it) })
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    // ---------- Прогресс аудиокниг ----------
+
+    fun progressOf(bookId: String): BookProgress? = _progress.value[bookId]
+
+    fun saveProgress(bookId: String, index: Int, positionMs: Long) {
+        _progress.update { it + (bookId to BookProgress(index, positionMs, System.currentTimeMillis(), false)) }
+        saveProgressPrefs()
+    }
+
+    fun markFinished(bookId: String, finished: Boolean) {
+        _progress.update { m ->
+            if (finished) m + (bookId to BookProgress(0, 0L, System.currentTimeMillis(), true)) else m - bookId
+        }
+        saveProgressPrefs()
+    }
+
+    fun resetProgress(bookId: String) {
+        _progress.update { it - bookId }
+        saveProgressPrefs()
+    }
+
+    private fun saveProgressPrefs() {
+        val o = JSONObject()
+        _progress.value.forEach { (k, v) ->
+            o.put(k, JSONObject().apply {
+                put("i", v.trackIndex)
+                put("p", v.positionMs)
+                put("u", v.updated)
+                put("f", v.finished)
+            })
+        }
+        prefs.edit().putString("progress", o.toString()).apply()
+    }
+
+    private fun loadProgress(): Map<String, BookProgress> = try {
+        val o = JSONObject(prefs.getString("progress", "{}") ?: "{}")
+        val m = HashMap<String, BookProgress>()
+        o.keys().forEach { k ->
+            val v = o.getJSONObject(k)
+            m[k] = BookProgress(v.optInt("i"), v.optLong("p"), v.optLong("u"), v.optBoolean("f"))
+        }
+        m
+    } catch (_: Exception) {
+        emptyMap()
+    }
+
+    // ---------- Кэш библиотеки ----------
+
+    private fun cacheFile() = File(app.filesDir, "library.json")
+
+    private fun saveCache(list: List<Track>) {
+        try {
+            val arr = JSONArray()
+            for (t in list) {
+                arr.put(JSONObject().apply {
+                    put("p", t.path)
+                    put("t", t.title)
+                    put("a", t.artist)
+                    put("al", t.album)
+                    put("d", t.durationMs)
+                    put("m", t.modified)
+                    put("s", t.size)
+                    put("f", t.firstSeen)
+                    put("c", t.autoCategory.name)
+                })
+            }
+            val tmp = File(app.filesDir, "library.json.tmp")
+            tmp.writeText(arr.toString())
+            tmp.renameTo(cacheFile())
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun loadCache(): List<Track> = try {
+        val f = cacheFile()
+        if (!f.exists()) {
+            emptyList()
+        } else {
+            val arr = JSONArray(f.readText())
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                Track(
+                    path = o.getString("p"),
+                    title = o.optString("t"),
+                    artist = o.optString("a"),
+                    album = o.optString("al"),
+                    durationMs = o.optLong("d"),
+                    modified = o.optLong("m"),
+                    size = o.optLong("s"),
+                    firstSeen = o.optLong("f"),
+                    autoCategory = if (o.optString("c") == "BOOK") Category.BOOK else Category.MUSIC,
+                )
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
