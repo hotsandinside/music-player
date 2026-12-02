@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.Toast
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
@@ -27,6 +28,9 @@ import kotlinx.coroutines.withContext
 
 object AppState {
     val storageGranted = mutableStateOf(false)
+
+    /** Файлы с цифрами вместо имени, которым нужно дать название. */
+    val pendingRenames = mutableStateListOf<String>()
 }
 
 class MainActivity : ComponentActivity() {
@@ -77,6 +81,9 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) { Importer.import(applicationContext, uris) }
             Library.rescan()
+            val unnamed = result.savedPaths.filter { Library.isTelegramId(it) }
+            AppState.pendingRenames.addAll(unnamed)
+            if (unnamed.size == result.saved.size && unnamed.isNotEmpty()) return@launch
             val message = when {
                 result.saved.size == 1 -> "Добавлено: ${result.saved[0]}"
                 result.saved.size > 1 -> "Добавлено ${plural(result.saved.size, "файл", "файла", "файлов")}"

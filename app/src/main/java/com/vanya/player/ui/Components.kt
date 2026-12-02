@@ -564,18 +564,36 @@ fun SheetItem(icon: ImageVector, text: String, danger: Boolean = false, onClick:
 }
 
 @Composable
-fun NameDialog(title: String, confirm: String, onDismiss: () -> Unit, initial: String = "", onConfirm: (String) -> Unit) {
+fun NameDialog(
+    title: String,
+    confirm: String,
+    onDismiss: () -> Unit,
+    initial: String = "",
+    hint: String? = null,
+    dismissText: String = "Отмена",
+    onConfirm: (String) -> Unit,
+) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                singleLine = true,
-                placeholder = { Text("Название") },
-            )
+            Column {
+                if (hint != null) {
+                    Text(
+                        hint,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    placeholder = { Text("Название") },
+                )
+            }
         },
         confirmButton = {
             TextButton(
@@ -587,7 +605,7 @@ fun NameDialog(title: String, confirm: String, onDismiss: () -> Unit, initial: S
             ) { Text(confirm) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) { Text(dismissText) }
         },
     )
 }

@@ -193,6 +193,10 @@ object Library {
 
     fun setCategory(paths: Collection<String>, category: Category) {
         _overrides.update { m -> m.toMutableMap().apply { paths.forEach { put(it, category) } } }
+        saveOverrides()
+    }
+
+    private fun saveOverrides() {
         val o = JSONObject()
         _overrides.value.forEach { (k, v) -> o.put(k, if (v == Category.BOOK) "B" else "M") }
         prefs.edit().putString("overrides", o.toString()).apply()
@@ -236,9 +240,78 @@ object Library {
 
     fun rename(path: String, title: String) {
         _titles.update { it + (path to title) }
+        saveTitles()
+    }
+
+    private fun saveTitles() {
         val o = JSONObject()
         _titles.value.forEach { (k, v) -> o.put(k, v) }
         prefs.edit().putString("titles", o.toString()).apply()
+    }
+
+    /** Имя вида «2_5404501826961708743» — служебное имя Telegram без названия. */
+    private val TELEGRAM_ID = Regex("^\\d{1,3}_\\d{8,}$")
+
+    fun isTelegramId(path: String): Boolean =
+        TELEGRAM_ID.matches(path.substringAfterLast('/').substringBeforeLast('.'))
+
+    /**
+     * Переименовывает сам файл на телефоне, поэтому новое имя видят все приложения.
+     * Возвращает новый путь или null, если не получилось.
+     */
+    fun renameFile(path: String, newTitle: String): String? {
+        val f = File(path)
+        if (!f.exists()) return null
+        val clean = newTitle.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_").trim().trim('.')
+        if (clean.isEmpty()) return null
+        val dir = f.parentFile ?: return null
+        val ext = f.extension
+        val suffix = if (ext.isEmpty()) "" else ".$ext"
+        var target = File(dir, clean + suffix)
+        if (target.absolutePath == f.absolutePath) return path
+        var i = 2
+        while (target.exists()) {
+            target = File(dir, "$clean ($i)$suffix")
+            i++
+        }
+        val ok = try {
+            f.renameTo(target)
+        } catch (_: Exception) {
+            false
+        }
+        if (!ok) return null
+        val np = target.absolutePath
+        val title = target.nameWithoutExtension
+
+        _tracks.update { list -> list.map { if (it.path == path) it.copy(path = np, title = title) else it } }
+        _overrides.value[path]?.let { v ->
+            _overrides.update { (it - path) + (np to v) }
+            saveOverrides()
+        }
+        if (_titles.value.containsKey(path)) {
+            _titles.update { it - path }
+            saveTitles()
+        }
+        if (path in _hidden.value) {
+            _hidden.update { (it - path) + np }
+            prefs.edit().putStringSet("hidden", HashSet(_hidden.value)).apply()
+        }
+        if (path in _played.value) {
+            _played.update { (it - path) + np }
+            prefs.edit().putStringSet("played", HashSet(_played.value)).apply()
+        }
+        if (_playlists.value.any { path in it.paths }) {
+            _playlists.update { list -> list.map { pl -> pl.copy(paths = pl.paths.map { p -> if (p == path) np else p }) } }
+            savePlaylists()
+        }
+        _progress.value[path]?.let { v ->
+            _progress.update { (it - path) + (np to v) }
+            saveProgressPrefs()
+        }
+        val snapshot = _tracks.value
+        scope.launch { saveCache(snapshot) }
+        rescan()
+        return np
     }
 
     private fun loadTitles(): Map<String, String> = try {

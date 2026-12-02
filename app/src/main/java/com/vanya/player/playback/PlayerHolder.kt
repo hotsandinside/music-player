@@ -172,6 +172,20 @@ object PlayerHolder {
         }
     }
 
+    /** После переименования файла обновляем название в очереди, не прерывая музыку. */
+    fun updatePath(oldPath: String, newPath: String, title: String) {
+        for (i in 0 until player.mediaItemCount) {
+            val item = player.getMediaItemAt(i)
+            if (item.mediaId != oldPath || i == player.currentMediaItemIndex) continue
+            val updated = item.buildUpon()
+                .setMediaId(newPath)
+                .setUri(Uri.fromFile(File(newPath)))
+                .setMediaMetadata(item.mediaMetadata.buildUpon().setTitle(title).build())
+                .build()
+            player.replaceMediaItem(i, updated)
+        }
+    }
+
     fun setSpeed(speed: Float) {
         player.setPlaybackSpeed(speed)
         if (currentBookId.value != null) Library.bookSpeed = speed

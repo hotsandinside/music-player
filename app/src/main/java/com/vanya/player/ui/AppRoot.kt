@@ -200,6 +200,31 @@ private fun MainScaffold() {
     bookSheet?.let { book ->
         BookSheet(book, onDismiss = { bookSheet = null })
     }
+
+    // Пришли файлы из Telegram с цифрами вместо имени — сразу спрашиваем название.
+    val pending = AppState.pendingRenames
+    val renamePath = pending.firstOrNull()
+    if (renamePath != null) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val left = pending.size
+        androidx.compose.runtime.key(renamePath) {
+            NameDialog(
+                title = if (left > 1) "Как назвать трек? (ещё $left)" else "Как назвать трек?",
+                confirm = "Сохранить",
+                dismissText = "Позже",
+                hint = "Telegram не передал название — только цифры. Впиши название, которое видишь в Telegram, и так файл будет называться во всех приложениях.",
+                onDismiss = { pending.remove(renamePath) },
+                onConfirm = { name ->
+                    val ok = renameEverywhere(renamePath, name)
+                    android.widget.Toast.makeText(
+                        context,
+                        if (ok) "Сохранено: $name" else "Название сохранено только в Ivory",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                },
+            )
+        }
+    }
 }
 
 @Composable

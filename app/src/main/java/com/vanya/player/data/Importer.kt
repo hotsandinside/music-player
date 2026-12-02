@@ -12,7 +12,7 @@ import java.io.File
  * в Music/Ivory под настоящим именем, которое показывал Telegram.
  */
 object Importer {
-    class Result(val saved: List<String>, val skipped: Int, val failed: Int)
+    class Result(val saved: List<String>, val savedPaths: List<String>, val skipped: Int, val failed: Int)
 
     @Suppress("DEPRECATION")
     fun targetDir(): File = File(Environment.getExternalStorageDirectory(), "Music/Ivory")
@@ -21,6 +21,7 @@ object Importer {
         val dir = targetDir()
         dir.mkdirs()
         val saved = ArrayList<String>()
+        val savedPaths = ArrayList<String>()
         var skipped = 0
         var failed = 0
         for (uri in uris) {
@@ -37,11 +38,12 @@ object Importer {
                 val input = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("no stream")
                 input.use { inp -> target.outputStream().use { out -> inp.copyTo(out) } }
                 saved += target.nameWithoutExtension
+                savedPaths += target.absolutePath
             } catch (_: Exception) {
                 failed++
             }
         }
-        return Result(saved, skipped, failed)
+        return Result(saved, savedPaths, skipped, failed)
     }
 
     private fun query(context: Context, uri: Uri): Pair<String?, Long> {

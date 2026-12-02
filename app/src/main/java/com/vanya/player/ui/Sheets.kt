@@ -77,6 +77,17 @@ private fun SheetHeader(path: String, title: String, subtitle: String, icon: Ima
     HorizontalDivider()
 }
 
+/** Переименовывает файл; если не вышло — хотя бы название внутри Ivory. */
+fun renameEverywhere(path: String, name: String): Boolean {
+    val newPath = Library.renameFile(path, name)
+    if (newPath != null) {
+        PlayerHolder.updatePath(path, newPath, name)
+        return true
+    }
+    Library.rename(path, name)
+    return false
+}
+
 @Composable
 private fun DeleteDialog(title: String, text: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
@@ -184,10 +195,16 @@ fun TrackSheet(track: Track, playlistId: String?, isBook: Boolean, selection: Se
         NameDialog(
             title = "Название трека",
             confirm = "Сохранить",
-            initial = track.title,
+            initial = if (Library.isTelegramId(track.path)) "" else track.title,
+            hint = "Файл переименуется на телефоне, и новое название увидят все приложения.",
             onDismiss = { renaming = false },
             onConfirm = { name ->
-                Library.rename(track.path, name)
+                val ok = renameEverywhere(track.path, name)
+                Toast.makeText(
+                    context,
+                    if (ok) "Переименовано" else "Файл переименовать не получилось — название сохранено только в Ivory",
+                    Toast.LENGTH_SHORT,
+                ).show()
                 onDismiss()
             },
         )
