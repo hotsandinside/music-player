@@ -137,7 +137,7 @@ fun MoreScreen(lib: LibraryState, nav: Nav) {
                 Spacer(Modifier.height(6.dp))
                 Body("1. Автозапуск — включить.")
                 Body("2. Контроль активности (батарея) — «Нет ограничений».")
-                Body("3. В списке открытых приложений потяни карточку «Слух» вниз — появится замочек.")
+                Body("3. В списке открытых приложений потяни карточку «Ivory» вниз — появится замочек.")
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(onClick = { openXiaomiAutostart(context) }, shape = RoundedCornerShape(16.dp)) {
@@ -195,7 +195,7 @@ fun MoreScreen(lib: LibraryState, nav: Nav) {
                 Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "Слух ${BuildConfig.VERSION_NAME}",
+                    "Ivory ${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
