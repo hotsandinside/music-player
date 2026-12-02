@@ -144,7 +144,7 @@ fun MusicScreen(lib: LibraryState, ui: PlayerUi, nav: Nav) {
                 }
             }
         }
-        item { SearchField(query, { query = it }, "Название, исполнитель, файл…") }
+        item { SearchField(query, { query = it }, "Поиск музыки") }
         if (query.isBlank()) {
             item {
                 LazyRow(

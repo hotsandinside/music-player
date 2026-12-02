@@ -25,7 +25,7 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -151,10 +151,10 @@ fun MoreScreen(lib: LibraryState, nav: Nav) {
         }
 
         item {
-            InfoCard(Icons.Rounded.Send, "Файлы из Telegram") {
-                Body("Telegram хранит скачанное в своей закрытой папке, туда Android не пускает другие приложения.")
+            InfoCard(Icons.AutoMirrored.Rounded.Send, "Файлы из Telegram") {
+                Body("Лучший способ: нажми ⋮ у трека или книги в Telegram → «Поделиться» → Ivory. Файл сохранится в папку Music/Ivory с тем же названием, что в Telegram, и сразу появится в плеере.")
                 Spacer(Modifier.height(6.dp))
-                Body("Чтобы трек или книга появились здесь: нажми ⋮ у файла в Telegram → «Сохранить в музыку» или «Сохранить в загрузки». Через пару секунд файл будет в плеере.")
+                Body("Если сохранять через «Сохранить в музыку», Telegram часто даёт файлу имя из цифр. Такой трек можно переименовать: зажми его → «Переименовать».")
             }
         }
 

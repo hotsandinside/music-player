@@ -123,7 +123,7 @@ fun BooksScreen(lib: LibraryState, ui: PlayerUi, nav: Nav) {
             ScreenHeader("Аудиокниги", plural(lib.books.size, "книга", "книги", "книг"), scanning, startPad = 10.dp)
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
-            SearchField(query, { query = it }, "Название или автор…", hPad = 6.dp)
+            SearchField(query, { query = it }, "Поиск книг", hPad = 6.dp)
         }
         val cont = continueBook
         if (cont != null && query.isBlank() && filter == BookFilter.ALL) {

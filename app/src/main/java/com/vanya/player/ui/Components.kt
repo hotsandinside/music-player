@@ -426,7 +426,7 @@ fun SearchField(value: String, onChange: (String) -> Unit, hint: String, hPad: D
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = hPad, vertical = 6.dp),
-        placeholder = { Text(hint) },
+        placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
         trailingIcon = {
             if (value.isNotEmpty()) {
@@ -489,7 +489,7 @@ fun PlayShuffleRow(onPlay: () -> Unit, onShuffle: () -> Unit) {
         ) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Слушать")
+            Text("Слушать", maxLines = 1, softWrap = false)
         }
         FilledTonalButton(
             onClick = onShuffle,
@@ -498,7 +498,7 @@ fun PlayShuffleRow(onPlay: () -> Unit, onShuffle: () -> Unit) {
         ) {
             Icon(Icons.Rounded.Shuffle, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Вперемешку")
+            Text("Вперемешку", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -548,8 +548,8 @@ fun SheetItem(icon: ImageVector, text: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun NameDialog(title: String, confirm: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var text by remember { mutableStateOf("") }
+fun NameDialog(title: String, confirm: String, onDismiss: () -> Unit, initial: String = "", onConfirm: (String) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },

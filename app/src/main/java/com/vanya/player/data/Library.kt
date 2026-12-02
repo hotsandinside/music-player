@@ -31,11 +31,13 @@ object Library {
     private lateinit var prefs: SharedPreferences
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var cacheJob: Job? = null
+    @Volatile private var rescanAgain = false
 
     private val _tracks = MutableStateFlow<List<Track>>(emptyList())
     private val _loaded = MutableStateFlow(false)
     private val _overrides = MutableStateFlow<Map<String, Category>>(emptyMap())
     private val _hidden = MutableStateFlow<Set<String>>(emptySet())
+    private val _titles = MutableStateFlow<Map<String, String>>(emptyMap())
 
     private val _scanning = MutableStateFlow(false)
     val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
@@ -53,7 +55,7 @@ object Library {
     val progress: StateFlow<Map<String, BookProgress>> = _progress.asStateFlow()
 
     val state: StateFlow<LibraryState> =
-        combine(_tracks, _overrides, _hidden, _loaded) { t, o, h, l -> build(t, o, h, l) }
+        combine(_tracks, _overrides, _hidden, _titles, _loaded) { t, o, h, n, l -> build(t, o, h, n, l) }
             .stateIn(scope, SharingStarted.Eagerly, LibraryState.EMPTY)
 
     var bookSpeed: Float
@@ -71,6 +73,7 @@ object Library {
         app = context.applicationContext
         prefs = app.getSharedPreferences("library", Context.MODE_PRIVATE)
         _overrides.value = loadOverrides()
+        _titles.value = loadTitles()
         _hidden.value = prefs.getStringSet("hidden", emptySet())?.toSet() ?: emptySet()
         _played.value = prefs.getStringSet("played", emptySet())?.toSet() ?: emptySet()
         _playlists.value = loadPlaylists()
@@ -86,7 +89,10 @@ object Library {
 
     fun rescan() {
         if (!::app.isInitialized) return
-        if (_scanning.value) return
+        if (_scanning.value) {
+            rescanAgain = true
+            return
+        }
         _scanning.value = true
         scope.launch {
             try {
@@ -128,6 +134,10 @@ object Library {
             } catch (_: Exception) {
             } finally {
                 _scanning.value = false
+                if (rescanAgain) {
+                    rescanAgain = false
+                    rescan()
+                }
             }
         }
     }
@@ -145,12 +155,14 @@ object Library {
         tracks: List<Track>,
         overrides: Map<String, Category>,
         hidden: Set<String>,
+        titles: Map<String, String>,
         loaded: Boolean,
     ): LibraryState {
         val music = ArrayList<Track>()
         val bookTracks = ArrayList<Track>()
         val hiddenTracks = ArrayList<Track>()
-        for (t in tracks) {
+        for (raw in tracks) {
+            val t = titles[raw.path]?.let { raw.copy(title = it) } ?: raw
             if (t.path in hidden) {
                 hiddenTracks += t
                 continue
@@ -190,6 +202,24 @@ object Library {
         val o = JSONObject(prefs.getString("overrides", "{}") ?: "{}")
         val m = HashMap<String, Category>()
         o.keys().forEach { k -> m[k] = if (o.getString(k) == "B") Category.BOOK else Category.MUSIC }
+        m
+    } catch (_: Exception) {
+        emptyMap()
+    }
+
+    // ---------- Свои названия треков ----------
+
+    fun rename(path: String, title: String) {
+        _titles.update { it + (path to title) }
+        val o = JSONObject()
+        _titles.value.forEach { (k, v) -> o.put(k, v) }
+        prefs.edit().putString("titles", o.toString()).apply()
+    }
+
+    private fun loadTitles(): Map<String, String> = try {
+        val o = JSONObject(prefs.getString("titles", "{}") ?: "{}")
+        val m = HashMap<String, String>()
+        o.keys().forEach { k -> m[k] = o.getString(k) }
         m
     } catch (_: Exception) {
         emptyMap()

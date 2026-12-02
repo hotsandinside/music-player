@@ -13,9 +13,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.Toast
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
+import androidx.lifecycle.lifecycleScope
+import com.vanya.player.data.Importer
 import com.vanya.player.data.Library
+import com.vanya.player.util.plural
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 object AppState {
     val storageGranted = mutableStateOf(false)
@@ -33,6 +41,49 @@ class MainActivity : ComponentActivity() {
             AppTheme {
                 AppRoot(onRequestPermission = { requestStorage() })
             }
+        }
+        handleShare(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShare(intent)
+    }
+
+    /** Файлы, присланные через «Поделиться → Ivory» (например, из Telegram). */
+    private fun handleShare(intent: Intent?) {
+        if (intent == null) return
+        val uris = ArrayList<Uri>()
+        when (intent.action) {
+            Intent.ACTION_SEND -> {
+                IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { uris += it }
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { uris += it }
+            }
+            else -> return
+        }
+        if (uris.isEmpty()) {
+            val clip = intent.clipData
+            if (clip != null) for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { uris += it }
+        }
+        // Чтобы при повороте экрана файл не импортировался второй раз.
+        setIntent(Intent(this, MainActivity::class.java))
+        if (uris.isEmpty()) return
+        if (!hasStorage(this)) {
+            Toast.makeText(this, "Сначала дай Ivory доступ к файлам", Toast.LENGTH_LONG).show()
+            return
+        }
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { Importer.import(applicationContext, uris) }
+            Library.rescan()
+            val message = when {
+                result.saved.size == 1 -> "Добавлено: ${result.saved[0]}"
+                result.saved.size > 1 -> "Добавлено ${plural(result.saved.size, "файл", "файла", "файлов")}"
+                result.skipped > 0 -> "Этот файл уже есть в Ivory"
+                else -> "Не получилось сохранить файл"
+            }
+            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
         }
     }
 

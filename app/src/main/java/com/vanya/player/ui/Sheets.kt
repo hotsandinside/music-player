@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
@@ -75,6 +76,7 @@ fun TrackSheet(track: Track, playlistId: String?, isBook: Boolean, onDismiss: ()
     val playlists by Library.playlists.collectAsState()
     var choosePlaylist by remember { mutableStateOf(false) }
     var newPlaylist by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
@@ -88,6 +90,7 @@ fun TrackSheet(track: Track, playlistId: String?, isBook: Boolean, onDismiss: ()
                     PlayerHolder.addToQueue(track)
                     onDismiss()
                 }
+                SheetItem(Icons.Rounded.Edit, "Переименовать") { renaming = true }
                 SheetItem(Icons.Rounded.LibraryMusic, "Добавить в плейлист") { choosePlaylist = true }
                 if (playlistId != null) {
                     SheetItem(Icons.Rounded.RemoveCircleOutline, "Убрать из этого плейлиста") {
@@ -131,6 +134,18 @@ fun TrackSheet(track: Track, playlistId: String?, isBook: Boolean, onDismiss: ()
                 }
             }
         }
+    }
+    if (renaming) {
+        NameDialog(
+            title = "Название трека",
+            confirm = "Сохранить",
+            initial = track.title,
+            onDismiss = { renaming = false },
+            onConfirm = { name ->
+                Library.rename(track.path, name)
+                onDismiss()
+            },
+        )
     }
     if (newPlaylist) {
         NameDialog(
