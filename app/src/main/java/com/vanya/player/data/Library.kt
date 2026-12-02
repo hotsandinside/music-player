@@ -207,6 +207,31 @@ object Library {
         emptyMap()
     }
 
+    // ---------- Удаление файлов с телефона ----------
+
+    /** Удаляет файлы навсегда. Возвращает, сколько удалось удалить. */
+    fun deleteFiles(paths: Collection<String>): Int {
+        val gone = HashSet<String>()
+        for (p in paths) {
+            val f = File(p)
+            try {
+                if (!f.exists() || f.delete()) gone += p
+            } catch (_: Exception) {
+            }
+        }
+        if (gone.isEmpty()) return 0
+        _tracks.update { list -> list.filter { it.path !in gone } }
+        _playlists.update { list -> list.map { pl -> pl.copy(paths = pl.paths.filter { it !in gone }) } }
+        savePlaylists()
+        if (_hidden.value.any { it in gone }) {
+            _hidden.update { it - gone }
+            prefs.edit().putStringSet("hidden", HashSet(_hidden.value)).apply()
+        }
+        val snapshot = _tracks.value
+        scope.launch { saveCache(snapshot) }
+        return gone.size
+    }
+
     // ---------- Свои названия треков ----------
 
     fun rename(path: String, title: String) {

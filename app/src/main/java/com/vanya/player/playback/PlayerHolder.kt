@@ -159,6 +159,19 @@ object PlayerHolder {
         player.addMediaItem(track.toMediaItem(null))
     }
 
+    /** Убирает удалённые файлы из очереди воспроизведения. */
+    fun removeFromQueue(paths: Collection<String>, bookId: String? = null) {
+        if (bookId != null && currentBookId.value == bookId) {
+            player.stop()
+            player.clearMediaItems()
+            currentBookId.value = null
+            return
+        }
+        for (i in player.mediaItemCount - 1 downTo 0) {
+            if (player.getMediaItemAt(i).mediaId in paths) player.removeMediaItem(i)
+        }
+    }
+
     fun setSpeed(speed: Float) {
         player.setPlaybackSpeed(speed)
         if (currentBookId.value != null) Library.bookSpeed = speed

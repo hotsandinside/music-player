@@ -533,7 +533,8 @@ fun EmptyState(icon: ImageVector, title: String, text: String) {
 }
 
 @Composable
-fun SheetItem(icon: ImageVector, text: String, onClick: () -> Unit) {
+fun SheetItem(icon: ImageVector, text: String, danger: Boolean = false, onClick: () -> Unit) {
+    val tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier
             .fillMaxWidth()
@@ -541,9 +542,13 @@ fun SheetItem(icon: ImageVector, text: String, onClick: () -> Unit) {
             .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(icon, contentDescription = null, tint = tint)
         Spacer(Modifier.width(20.dp))
-        Text(text, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 

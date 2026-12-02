@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Headphones
@@ -22,7 +23,12 @@ import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.VisibilityOff
+import android.widget.Toast
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
+import com.vanya.player.util.plural
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -70,6 +76,22 @@ private fun SheetHeader(path: String, title: String, subtitle: String, icon: Ima
     HorizontalDivider()
 }
 
+@Composable
+private fun DeleteDialog(title: String, text: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { androidx.compose.material3.Icon(Icons.Rounded.DeleteForever, contentDescription = null) },
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Удалить", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrackSheet(track: Track, playlistId: String?, isBook: Boolean, onDismiss: () -> Unit) {
@@ -77,6 +99,8 @@ fun TrackSheet(track: Track, playlistId: String?, isBook: Boolean, onDismiss: ()
     var choosePlaylist by remember { mutableStateOf(false) }
     var newPlaylist by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
@@ -113,6 +137,7 @@ fun TrackSheet(track: Track, playlistId: String?, isBook: Boolean, onDismiss: ()
                     Library.hide(listOf(track.path))
                     onDismiss()
                 }
+                SheetItem(Icons.Rounded.DeleteForever, "Удалить с телефона", danger = true) { confirmDelete = true }
                 Text(
                     folderHint(track.path),
                     style = MaterialTheme.typography.bodySmall,
@@ -134,6 +159,19 @@ fun TrackSheet(track: Track, playlistId: String?, isBook: Boolean, onDismiss: ()
                 }
             }
         }
+    }
+    if (confirmDelete) {
+        DeleteDialog(
+            title = "Удалить «${track.title}»?",
+            text = "Файл удалится с телефона навсегда, восстановить его не получится.",
+            onDismiss = { confirmDelete = false },
+            onConfirm = {
+                PlayerHolder.removeFromQueue(listOf(track.path))
+                val n = Library.deleteFiles(listOf(track.path))
+                Toast.makeText(context, if (n > 0) "Удалено" else "Не получилось удалить файл", Toast.LENGTH_SHORT).show()
+                onDismiss()
+            },
+        )
     }
     if (renaming) {
         NameDialog(
@@ -165,6 +203,8 @@ fun TrackSheet(track: Track, playlistId: String?, isBook: Boolean, onDismiss: ()
 fun BookSheet(book: Book, onDismiss: () -> Unit) {
     val progress by Library.progress.collectAsState()
     val p = progress[book.id]
+    var confirmDelete by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
             SheetHeader(book.coverPath, book.title, book.author.ifBlank { "Аудиокнига" }, Icons.Rounded.Headphones)
@@ -192,6 +232,23 @@ fun BookSheet(book: Book, onDismiss: () -> Unit) {
                 Library.hide(book.tracks.map { it.path })
                 onDismiss()
             }
+            SheetItem(Icons.Rounded.DeleteForever, "Удалить с телефона", danger = true) { confirmDelete = true }
         }
+    }
+    if (confirmDelete) {
+        val files = plural(book.tracks.size, "файл", "файла", "файлов")
+        DeleteDialog(
+            title = "Удалить «${book.title}»?",
+            text = "С телефона навсегда удалится $files книги. Восстановить не получится.",
+            onDismiss = { confirmDelete = false },
+            onConfirm = {
+                val paths = book.tracks.map { it.path }
+                PlayerHolder.removeFromQueue(paths, book.id)
+                val n = Library.deleteFiles(paths)
+                Library.resetProgress(book.id)
+                Toast.makeText(context, if (n > 0) "Книга удалена" else "Не получилось удалить файлы", Toast.LENGTH_SHORT).show()
+                onDismiss()
+            },
+        )
     }
 }
