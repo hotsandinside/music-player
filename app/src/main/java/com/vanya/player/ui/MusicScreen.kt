@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -28,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -116,10 +118,17 @@ fun MusicScreen(lib: LibraryState, ui: PlayerUi, nav: Nav) {
     }
 
     val showTracks = query.isNotBlank() || view == MusicView.ALL
+    val sel = nav.selection
+    SideEffect { sel.visible = if (showTracks) filtered.map { it.path } else emptyList() }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             ScreenHeader("Музыка", count(lib.music.size), scanning) {
+                if (showTracks && filtered.isNotEmpty() && !sel.active) {
+                    IconButton(onClick = { sel.start() }) {
+                        Icon(Icons.Rounded.CheckBox, contentDescription = "Выбрать несколько")
+                    }
+                }
                 if (showTracks) {
                     Box {
                         IconButton(onClick = { sortMenu = true }) {
@@ -184,17 +193,23 @@ fun MusicScreen(lib: LibraryState, ui: PlayerUi, nav: Nav) {
                 }
                 items(filtered.size, key = { filtered[it].path }) { i ->
                     val t = filtered[i]
-                    SwipeToMove("В аудиокниги", Icons.Rounded.Headphones, onMove = {
-                        Library.setCategory(listOf(t.path), Category.BOOK)
-                    }) {
+                    val row: @Composable () -> Unit = {
                         TrackRow(
                             track = t,
                             current = ui.mediaId == t.path,
                             playing = ui.isPlaying,
                             isNew = t.isNew(played, now),
-                            onClick = { PlayerHolder.playTracks(filtered, i) },
-                            onLongClick = { nav.trackMenu(t, null) },
+                            onClick = { if (sel.active) sel.toggle(t.path) else PlayerHolder.playTracks(filtered, i) },
+                            onLongClick = { if (sel.active) sel.toggle(t.path) else nav.trackMenu(t, null) },
+                            selected = if (sel.active) sel.isSelected(t.path) else null,
                         )
+                    }
+                    if (sel.active) {
+                        row()
+                    } else {
+                        SwipeToMove("В аудиокниги", Icons.Rounded.Headphones, onMove = {
+                            Library.setCategory(listOf(t.path), Category.BOOK)
+                        }, content = row)
                     }
                 }
             }

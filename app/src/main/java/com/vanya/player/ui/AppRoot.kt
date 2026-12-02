@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -82,6 +83,7 @@ class Nav(
     val back: () -> Unit,
     val trackMenu: (Track, String?) -> Unit,
     val bookMenu: (Book) -> Unit,
+    val selection: Selection,
 )
 
 private class TabItem(val label: String, val icon: ImageVector)
@@ -127,6 +129,7 @@ private fun MainScaffold() {
     var playerOpen by remember { mutableStateOf(false) }
     var trackSheet by remember { mutableStateOf<Pair<Track, String?>?>(null) }
     var bookSheet by remember { mutableStateOf<Book?>(null) }
+    val selection = remember { Selection() }
 
     val ui = rememberPlayerUi(PlayerHolder.player)
     val lib by Library.state.collectAsState()
@@ -137,17 +140,22 @@ private fun MainScaffold() {
             back = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) },
             trackMenu = { t, playlistId -> trackSheet = t to playlistId },
             bookMenu = { bookSheet = it },
+            selection = selection,
         )
     }
 
     BackHandler(enabled = playerOpen) { playerOpen = false }
     BackHandler(enabled = !playerOpen && stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
+    BackHandler(enabled = !playerOpen && selection.active) { selection.clear() }
+    androidx.compose.runtime.LaunchedEffect(tab, stack.size) { selection.clear() }
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
-                Column {
+                if (selection.active) {
+                    SelectionBar(selection)
+                } else Column {
                     if (ui.mediaId != null) MiniPlayer(ui, onOpen = { playerOpen = true })
                     NavigationBar {
                         TABS.forEachIndexed { i, t ->
@@ -187,7 +195,7 @@ private fun MainScaffold() {
 
     trackSheet?.let { (track, playlistId) ->
         val isBook = remember(track, lib) { lib.music.none { it.path == track.path } }
-        TrackSheet(track, playlistId, isBook, onDismiss = { trackSheet = null })
+        TrackSheet(track, playlistId, isBook, if (isBook) null else selection, onDismiss = { trackSheet = null })
     }
     bookSheet?.let { book ->
         BookSheet(book, onDismiss = { bookSheet = null })
@@ -273,8 +281,19 @@ fun TrackListScreen(
 ) {
     val played by Library.played.collectAsState()
     val now = remember { System.currentTimeMillis() }
+    val sel = nav.selection
+    androidx.compose.runtime.SideEffect { sel.visible = tracks.map { it.path } }
     LazyColumn(Modifier.fillMaxSize()) {
-        item { BackBar(nav.back, actions = actions) }
+        item {
+            BackBar(nav.back, actions = {
+                if (tracks.isNotEmpty() && !sel.active) {
+                    IconButton(onClick = { sel.start() }) {
+                        Icon(Icons.Rounded.CheckBox, contentDescription = "Выбрать несколько")
+                    }
+                }
+                actions()
+            })
+        }
         item {
             androidx.compose.foundation.layout.Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
@@ -314,11 +333,12 @@ fun TrackListScreen(
                         current = ui.mediaId == t.path,
                         playing = ui.isPlaying,
                         isNew = t.isNew(played, now),
-                        onClick = { PlayerHolder.playTracks(tracks, i) },
-                        onLongClick = { nav.trackMenu(t, playlistId) },
+                        onClick = { if (sel.active) sel.toggle(t.path) else PlayerHolder.playTracks(tracks, i) },
+                        onLongClick = { if (sel.active) sel.toggle(t.path) else nav.trackMenu(t, playlistId) },
+                        selected = if (sel.active) sel.isSelected(t.path) else null,
                     )
                 }
-                if (swipe) {
+                if (swipe && !sel.active) {
                     SwipeToMove("В аудиокниги", Icons.Rounded.Headphones, onMove = {
                         Library.setCategory(listOf(t.path), com.vanya.player.model.Category.BOOK)
                     }, content = row)

@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
@@ -248,12 +249,14 @@ fun TrackRow(
     leading: String? = null,
     subtitle: String? = null,
     background: Color = MaterialTheme.colorScheme.background,
+    selected: Boolean? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
         Modifier
             .fillMaxWidth()
             .background(background)
+            .background(if (selected == true) cs.primaryContainer.copy(alpha = 0.6f) else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -265,6 +268,14 @@ fun TrackRow(
                 color = if (current) cs.primary else cs.onSurfaceVariant,
                 modifier = Modifier.width(40.dp),
             )
+        } else if (selected == true) {
+            Box(
+                Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(cs.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Check, contentDescription = "Выбран", tint = cs.onPrimary, modifier = Modifier.size(28.dp))
+            }
+            Spacer(Modifier.width(14.dp))
         } else {
             Artwork(track.path, Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)))
             Spacer(Modifier.width(14.dp))

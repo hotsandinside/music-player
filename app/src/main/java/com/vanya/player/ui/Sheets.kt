@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Edit
@@ -94,7 +95,7 @@ private fun DeleteDialog(title: String, text: String, onDismiss: () -> Unit, onC
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TrackSheet(track: Track, playlistId: String?, isBook: Boolean, onDismiss: () -> Unit) {
+fun TrackSheet(track: Track, playlistId: String?, isBook: Boolean, selection: Selection?, onDismiss: () -> Unit) {
     val playlists by Library.playlists.collectAsState()
     var choosePlaylist by remember { mutableStateOf(false) }
     var newPlaylist by remember { mutableStateOf(false) }
@@ -113,6 +114,12 @@ fun TrackSheet(track: Track, playlistId: String?, isBook: Boolean, onDismiss: ()
                 SheetItem(Icons.Rounded.Add, "Добавить в очередь") {
                     PlayerHolder.addToQueue(track)
                     onDismiss()
+                }
+                if (selection != null) {
+                    SheetItem(Icons.Rounded.CheckBox, "Выбрать несколько") {
+                        selection.start(track.path)
+                        onDismiss()
+                    }
                 }
                 SheetItem(Icons.Rounded.Edit, "Переименовать") { renaming = true }
                 SheetItem(Icons.Rounded.LibraryMusic, "Добавить в плейлист") { choosePlaylist = true }
