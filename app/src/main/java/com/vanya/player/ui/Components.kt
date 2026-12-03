@@ -42,6 +42,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +76,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.palette.graphics.Palette
 import com.vanya.player.model.Track
 import com.vanya.player.util.formatTime
@@ -190,11 +192,22 @@ fun Artwork(
         value = ArtworkCache.peek(path, large)
         value = ArtworkCache.load(path, large)
     }
+    val look = LocalLook.current
+    val cs = MaterialTheme.colorScheme
     val colors = remember(path) {
         PLACEHOLDERS[((path?.hashCode() ?: 0) and 0x7fffffff) % PLACEHOLDERS.size]
     }
+    // Заглушка без обложки: у «Слоновой кости» — бумага, у «Стекла» — дымка, иначе — градиент.
+    val placeholder: Modifier = when {
+        look.editorial -> Modifier.background(cs.surfaceContainerHighest)
+        look.glass -> Modifier.background(
+            Brush.linearGradient(listOf(colors.first.copy(alpha = 0.55f), colors.second.copy(alpha = 0.35f))),
+        )
+        else -> Modifier.background(Brush.linearGradient(listOf(colors.first, colors.second)))
+    }
+    val iconTint = if (look.editorial) cs.onSurfaceVariant else Color.White.copy(alpha = 0.9f)
     Box(
-        modifier.background(Brush.linearGradient(listOf(colors.first, colors.second))),
+        modifier.then(placeholder),
         contentAlignment = Alignment.Center,
     ) {
         val b = bitmap
@@ -209,7 +222,7 @@ fun Artwork(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.9f),
+                tint = iconTint,
                 modifier = Modifier.fillMaxSize(0.42f),
             )
         }
@@ -248,17 +261,19 @@ fun TrackRow(
     onLongClick: () -> Unit,
     leading: String? = null,
     subtitle: String? = null,
-    background: Color = MaterialTheme.colorScheme.background,
+    background: Color = Color.Transparent,
     selected: Boolean? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLook.current
+    val selectedBg = if (look.glass) GlassWhite.copy(alpha = 0.12f) else cs.primaryContainer.copy(alpha = 0.6f)
+    Column(Modifier.fillMaxWidth().background(background)) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(background)
-            .background(if (selected == true) cs.primaryContainer.copy(alpha = 0.6f) else Color.Transparent)
+            .background(if (selected == true) selectedBg else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = if (look.editorial) 10.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {
@@ -270,14 +285,14 @@ fun TrackRow(
             )
         } else if (selected == true) {
             Box(
-                Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(cs.primary),
+                Modifier.size(52.dp).clip(look.artShape).background(cs.primary),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Rounded.Check, contentDescription = "Выбран", tint = cs.onPrimary, modifier = Modifier.size(28.dp))
             }
             Spacer(Modifier.width(14.dp))
         } else {
-            Artwork(track.path, Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)))
+            Artwork(track.path, Modifier.size(52.dp).clip(look.artShape))
             Spacer(Modifier.width(14.dp))
         }
         Column(Modifier.weight(1f)) {
@@ -314,6 +329,14 @@ fun TrackRow(
             )
         }
     }
+    if (look.editorial) {
+        HorizontalDivider(
+            modifier = Modifier.padding(start = if (leading != null) 56.dp else 82.dp, end = 16.dp),
+            thickness = 0.5.dp,
+            color = cs.outlineVariant,
+        )
+    }
+    }
 }
 
 /** Свайп влево — перенести в другой раздел. */
@@ -332,17 +355,19 @@ fun SwipeToMove(label: String, icon: ImageVector, onMove: () -> Unit, content: @
         state = state,
         enableDismissFromStartToEnd = false,
         backgroundContent = {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(cs.tertiaryContainer)
-                    .padding(horizontal = 24.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, color = cs.onTertiaryContainer, style = MaterialTheme.typography.labelLarge)
-                    Spacer(Modifier.width(8.dp))
-                    Icon(icon, contentDescription = null, tint = cs.onTertiaryContainer)
+            if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(cs.tertiaryContainer)
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, color = cs.onTertiaryContainer, style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.width(8.dp))
+                        Icon(icon, contentDescription = null, tint = cs.onTertiaryContainer)
+                    }
                 }
             }
         },
@@ -370,7 +395,7 @@ fun GroupRow(
     ) {
         Artwork(
             artPath,
-            Modifier.size(56.dp).clip(if (circle) CircleShape else RoundedCornerShape(16.dp)),
+            Modifier.size(56.dp).clip(if (circle) CircleShape else LocalLook.current.artShape),
             icon = icon,
         )
         Spacer(Modifier.width(14.dp))
@@ -403,12 +428,17 @@ fun ScreenHeader(
             .padding(start = startPad, end = 8.dp, top = 20.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val look = LocalLook.current
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.displaySmall)
+            Text(title, style = screenTitleStyle(), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    if (look.editorial) subtitle.uppercase() else subtitle,
+                    style = if (look.editorial) {
+                        MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp)
+                    } else {
+                        MaterialTheme.typography.bodyMedium
+                    },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (busy) {
@@ -431,6 +461,17 @@ fun ScreenHeader(
 fun SearchField(value: String, onChange: (String) -> Unit, hint: String, hPad: Dp = 16.dp) {
     val focus = LocalFocusManager.current
     val cs = MaterialTheme.colorScheme
+    val look = LocalLook.current
+    val container = when {
+        look.glass -> GlassWhite.copy(alpha = 0.10f)
+        look.editorial -> cs.surfaceContainerLow
+        else -> cs.surfaceContainerHigh
+    }
+    val fieldShape = when {
+        look.glass -> RoundedCornerShape(28.dp)
+        look.editorial -> RoundedCornerShape(12.dp)
+        else -> RoundedCornerShape(28.dp)
+    }
     TextField(
         value = value,
         onValueChange = onChange,
@@ -447,14 +488,14 @@ fun SearchField(value: String, onChange: (String) -> Unit, hint: String, hPad: D
             }
         },
         singleLine = true,
-        shape = RoundedCornerShape(28.dp),
+        shape = fieldShape,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         colors = TextFieldDefaults.colors(
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            focusedContainerColor = cs.surfaceContainerHigh,
-            unfocusedContainerColor = cs.surfaceContainerHigh,
+            focusedIndicatorColor = if (look.editorial) cs.primary else Color.Transparent,
+            unfocusedIndicatorColor = if (look.editorial) cs.outlineVariant else Color.Transparent,
+            focusedContainerColor = container,
+            unfocusedContainerColor = container,
         ),
     )
 }
@@ -493,10 +534,11 @@ fun PlayShuffleRow(onPlay: () -> Unit, onShuffle: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val look = LocalLook.current
         Button(
             onClick = onPlay,
             modifier = Modifier.weight(1f).height(52.dp),
-            shape = RoundedCornerShape(18.dp),
+            shape = look.buttonShape,
         ) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
             Spacer(Modifier.width(8.dp))
@@ -505,7 +547,7 @@ fun PlayShuffleRow(onPlay: () -> Unit, onShuffle: () -> Unit) {
         FilledTonalButton(
             onClick = onShuffle,
             modifier = Modifier.weight(1f).height(52.dp),
-            shape = RoundedCornerShape(18.dp),
+            shape = look.buttonShape,
         ) {
             Icon(Icons.Rounded.Shuffle, contentDescription = null)
             Spacer(Modifier.width(8.dp))
@@ -525,7 +567,7 @@ fun EmptyState(icon: ImageVector, title: String, text: String) {
         Box(
             Modifier
                 .size(88.dp)
-                .clip(RoundedCornerShape(28.dp))
+                .clip(LocalLook.current.cardShape)
                 .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {

@@ -103,9 +103,10 @@ fun SelectionBar(sel: Selection) {
     val n = sel.count
     val allSelected = sel.visible.isNotEmpty() && n >= sel.visible.size
 
+    val look = LocalLook.current
     Surface(
-        color = cs.surfaceContainerHigh,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        color = if (look.glass) Color(0xFF1E1E27) else cs.surfaceContainerHigh,
+        shape = RoundedCornerShape(topStart = look.cardCorner, topEnd = look.cardCorner),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

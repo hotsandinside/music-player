@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         AppState.storageGranted.value = hasStorage(this)
+        LookState.load()
         setContent {
             AppTheme {
                 AppRoot(onRequestPermission = { requestStorage() })

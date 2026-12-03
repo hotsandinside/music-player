@@ -51,9 +51,7 @@ import java.util.Locale
 
 @Composable
 private fun InfoCard(icon: ImageVector, title: String, content: @Composable () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+    Panel(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
@@ -110,7 +108,9 @@ fun MoreScreen(lib: LibraryState, nav: Nav) {
     val booksMs = lib.books.sumOf { it.totalMs }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item { ScreenHeader("Ещё", "Библиотека и подсказки", scanning) }
+        item { ScreenHeader("Ещё", "Оформление и библиотека", scanning) }
+
+        item { LookPicker() }
 
         item {
             InfoCard(Icons.Rounded.LibraryMusic, "Библиотека") {
@@ -121,7 +121,7 @@ fun MoreScreen(lib: LibraryState, nav: Nav) {
                     Body("Последний поиск файлов: $time")
                 }
                 Spacer(Modifier.height(12.dp))
-                FilledTonalButton(onClick = { Library.rescan() }, enabled = !scanning, shape = RoundedCornerShape(16.dp)) {
+                FilledTonalButton(onClick = { Library.rescan() }, enabled = !scanning, shape = LocalLook.current.buttonShape) {
                     Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(if (scanning) "Ищу…" else "Найти новые файлы")
@@ -140,10 +140,10 @@ fun MoreScreen(lib: LibraryState, nav: Nav) {
                 Body("3. В списке открытых приложений потяни карточку «Ivory» вниз — появится замочек.")
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { openXiaomiAutostart(context) }, shape = RoundedCornerShape(16.dp)) {
+                    FilledTonalButton(onClick = { openXiaomiAutostart(context) }, shape = LocalLook.current.buttonShape) {
                         Text("Автозапуск")
                     }
-                    OutlinedButton(onClick = { openAppSettings(context) }, shape = RoundedCornerShape(16.dp)) {
+                    OutlinedButton(onClick = { openAppSettings(context) }, shape = LocalLook.current.buttonShape) {
                         Text("Настройки приложения")
                     }
                 }
@@ -167,10 +167,8 @@ fun MoreScreen(lib: LibraryState, nav: Nav) {
         }
 
         item {
-            Surface(
+            Panel(
                 onClick = { nav.open(Sub.Hidden) },
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp),

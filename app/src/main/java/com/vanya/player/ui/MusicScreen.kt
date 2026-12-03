@@ -168,7 +168,7 @@ fun MusicScreen(lib: LibraryState, ui: PlayerUi, nav: Nav) {
                                 Library.putString("music_view", v.name)
                             },
                             label = { Text(v.label) },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = LocalLook.current.chipShape,
                         )
                     }
                 }

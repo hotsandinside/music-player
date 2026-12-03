@@ -7,9 +7,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,6 +40,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -149,27 +153,24 @@ private fun MainScaffold() {
     BackHandler(enabled = !playerOpen && selection.active) { selection.clear() }
     androidx.compose.runtime.LaunchedEffect(tab, stack.size) { selection.clear() }
 
+    val look = LocalLook.current
+    val accent = rememberAccent(ui.mediaId, MaterialTheme.colorScheme.primary)
     Box(Modifier.fillMaxSize()) {
+        if (look.glass) GlassBackdrop(ui.mediaId, accent)
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = if (look.glass) Color.Transparent else MaterialTheme.colorScheme.background,
             bottomBar = {
                 if (selection.active) {
                     SelectionBar(selection)
                 } else Column {
                     if (ui.mediaId != null) MiniPlayer(ui, onOpen = { playerOpen = true })
-                    NavigationBar {
-                        TABS.forEachIndexed { i, t ->
-                            NavigationBarItem(
-                                selected = tab == i,
-                                onClick = {
-                                    tab = i
-                                    stack.clear()
-                                },
-                                icon = { Icon(t.icon, contentDescription = null) },
-                                label = { Text(t.label) },
-                            )
-                        }
-                    }
+                    BottomTabs(
+                        selected = tab,
+                        onSelect = {
+                            tab = it
+                            stack.clear()
+                        },
+                    )
                 }
             },
         ) { padding ->
@@ -223,6 +224,85 @@ private fun MainScaffold() {
                     ).show()
                 },
             )
+        }
+    }
+}
+
+/** Нижние вкладки: у каждой темы своя подача. */
+@Composable
+private fun BottomTabs(selected: Int, onSelect: (Int) -> Unit) {
+    val look = LocalLook.current
+    val cs = MaterialTheme.colorScheme
+    when {
+        look.glass -> {
+            // Плавающая стеклянная капсула.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp)
+                    .glassSurface(RoundedCornerShape(32.dp))
+                    .padding(6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                TABS.forEachIndexed { i, t ->
+                    val active = selected == i
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                            .clickable { onSelect(i) }
+                            .padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            t.icon,
+                            contentDescription = null,
+                            tint = if (active) Color.White else Color.White.copy(alpha = 0.6f),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            t.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (active) Color.White else Color.White.copy(alpha = 0.6f),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+        look.editorial -> {
+            Column {
+                HorizontalDivider(thickness = 0.5.dp, color = cs.outlineVariant)
+                NavigationBar(containerColor = cs.background, tonalElevation = 0.dp) {
+                    TABS.forEachIndexed { i, t ->
+                        NavigationBarItem(
+                            selected = selected == i,
+                            onClick = { onSelect(i) },
+                            icon = { Icon(t.icon, contentDescription = null) },
+                            label = { Text(t.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                indicatorColor = Color.Transparent,
+                                selectedIconColor = cs.primary,
+                                selectedTextColor = cs.primary,
+                                unselectedIconColor = cs.onSurfaceVariant,
+                                unselectedTextColor = cs.onSurfaceVariant,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        else -> NavigationBar {
+            TABS.forEachIndexed { i, t ->
+                NavigationBarItem(
+                    selected = selected == i,
+                    onClick = { onSelect(i) },
+                    icon = { Icon(t.icon, contentDescription = null) },
+                    label = { Text(t.label) },
+                )
+            }
         }
     }
 }
@@ -326,7 +406,7 @@ fun TrackListScreen(
             ) {
                 Artwork(
                     tracks.firstOrNull()?.path,
-                    Modifier.size(112.dp).clip(if (circle) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(28.dp)),
+                    Modifier.size(112.dp).clip(if (circle) androidx.compose.foundation.shape.CircleShape else LocalLook.current.heroShape),
                     icon = icon,
                 )
                 Spacer(Modifier.size(16.dp))
@@ -420,7 +500,7 @@ private fun PermissionScreen(onGrant: () -> Unit) {
             Modifier
                 .size(120.dp)
                 .clip(RoundedCornerShape(40.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF7C4DFF), Color(0xFFFF6E9C)))),
+                .background(Brush.linearGradient(listOf(Color(0xFFE6D3B8), Color(0xFFB08968)))),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Color.White, modifier = Modifier.size(56.dp))
@@ -438,7 +518,7 @@ private fun PermissionScreen(onGrant: () -> Unit) {
         Button(
             onClick = onGrant,
             modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = RoundedCornerShape(20.dp),
+            shape = LocalLook.current.buttonShape,
         ) { Text("Дать доступ", style = MaterialTheme.typography.titleMedium) }
         Spacer(Modifier.height(12.dp))
         Text(

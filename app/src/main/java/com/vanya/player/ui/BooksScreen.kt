@@ -150,7 +150,7 @@ fun BooksScreen(lib: LibraryState, ui: PlayerUi, nav: Nav) {
                         selected = filter == f,
                         onClick = { filter = f },
                         label = { Text(f.label) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = LocalLook.current.chipShape,
                     )
                 }
             }
@@ -183,18 +183,22 @@ fun BooksScreen(lib: LibraryState, ui: PlayerUi, nav: Nav) {
 @Composable
 private fun ContinueCard(book: Book, p: BookProgress?, playingThis: Boolean, onPlay: () -> Unit, onOpen: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLook.current
     val accent = rememberAccent(book.coverPath, cs.primaryContainer)
     val listened = book.listenedMs(p)
-    Surface(
+    Panel(
         onClick = onOpen,
-        shape = RoundedCornerShape(28.dp),
-        color = lerp(cs.surfaceContainerHigh, accent, 0.3f),
+        color = when {
+            look.glass -> null
+            look.editorial -> cs.surfaceContainerLow
+            else -> lerp(cs.surfaceContainerHigh, accent, 0.3f)
+        },
         modifier = Modifier
             .fillMaxWidth()
             .padding(6.dp),
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Artwork(book.coverPath, Modifier.size(92.dp).clip(RoundedCornerShape(20.dp)), icon = Icons.Rounded.Headphones)
+            Artwork(book.coverPath, Modifier.size(92.dp).clip(look.artShape), icon = Icons.Rounded.Headphones)
             Column(
                 Modifier
                     .weight(1f)
@@ -231,10 +235,11 @@ private fun ContinueCard(book: Book, p: BookProgress?, playingThis: Boolean, onP
 @Composable
 private fun BookCard(book: Book, p: BookProgress?, isCurrent: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLook.current
     Column(
         Modifier
             .padding(4.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(look.cardCorner.coerceAtMost(24.dp)))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(6.dp),
     ) {
@@ -244,7 +249,8 @@ private fun BookCard(book: Book, p: BookProgress?, isCurrent: Boolean, onClick: 
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .clip(RoundedCornerShape(22.dp)),
+                    .then(if (look.glass) Modifier.glassSurface(look.heroShape).padding(1.dp) else Modifier)
+                    .clip(if (look.editorial) RoundedCornerShape(8.dp) else RoundedCornerShape(look.heroCorner.coerceAtMost(28.dp))),
                 icon = Icons.Rounded.Headphones,
             )
             val badge = when {
@@ -313,11 +319,15 @@ fun BookDetailScreen(book: Book?, ui: PlayerUi, nav: Nav) {
     }
     val fraction = if (book.totalMs > 0) (listened.toFloat() / book.totalMs).coerceIn(0f, 1f) else 0f
     val accent = rememberAccent(book.coverPath, cs.primaryContainer)
+    val look = LocalLook.current
 
     LazyColumn(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(0f to accent.copy(alpha = 0.35f), 0.45f to Color.Transparent)),
+            .then(
+                if (look.editorial || look.glass) Modifier
+                else Modifier.background(Brush.verticalGradient(0f to accent.copy(alpha = 0.35f), 0.45f to Color.Transparent)),
+            ),
     ) {
         item {
             BackBar(nav.back, actions = {
@@ -335,7 +345,10 @@ fun BookDetailScreen(book: Book?, ui: PlayerUi, nav: Nav) {
             ) {
                 Artwork(
                     book.coverPath,
-                    Modifier.size(220.dp).clip(RoundedCornerShape(32.dp)),
+                    Modifier
+                        .size(220.dp)
+                        .then(if (look.glass) Modifier.glassSurface(look.heroShape).padding(1.dp) else Modifier)
+                        .clip(look.heroShape),
                     large = true,
                     icon = Icons.Rounded.Headphones,
                 )
@@ -374,7 +387,7 @@ fun BookDetailScreen(book: Book?, ui: PlayerUi, nav: Nav) {
                     Button(
                         onClick = { if (isCurrent) PlayerHolder.togglePlay() else PlayerHolder.playBook(book) },
                         modifier = Modifier.weight(1f).height(56.dp),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = look.buttonShape,
                     ) {
                         Icon(if (playingNow) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -390,7 +403,7 @@ fun BookDetailScreen(book: Book?, ui: PlayerUi, nav: Nav) {
                         FilledTonalButton(
                             onClick = { PlayerHolder.playBook(book, fromIndex = 0) },
                             modifier = Modifier.height(56.dp),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = look.buttonShape,
                         ) {
                             Icon(Icons.Rounded.RestartAlt, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
