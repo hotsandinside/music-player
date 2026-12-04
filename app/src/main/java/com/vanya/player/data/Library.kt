@@ -357,6 +357,16 @@ object Library {
         savePlaylists()
     }
 
+    fun addManyToPlaylist(id: String, paths: Collection<String>) {
+        if (paths.isEmpty()) return
+        _playlists.update { list ->
+            list.map { pl ->
+                if (pl.id == id) pl.copy(paths = pl.paths + paths.filter { it !in pl.paths }) else pl
+            }
+        }
+        savePlaylists()
+    }
+
     fun removeFromPlaylist(id: String, path: String) {
         _playlists.update { list -> list.map { if (it.id == id) it.copy(paths = it.paths - path) else it } }
         savePlaylists()

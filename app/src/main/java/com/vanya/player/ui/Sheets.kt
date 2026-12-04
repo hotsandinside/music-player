@@ -1,6 +1,8 @@
 package com.vanya.player.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DoneAll
@@ -115,7 +118,12 @@ fun TrackSheet(track: Track, playlistId: String?, isBook: Boolean, selection: Se
     val context = LocalContext.current
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+        ) {
             SheetHeader(track.path, track.title, track.artist.ifBlank { UNKNOWN_ARTIST }, Icons.Rounded.MusicNote)
             if (!choosePlaylist) {
                 SheetItem(Icons.Rounded.SkipNext, "Играть следующим") {
@@ -170,8 +178,12 @@ fun TrackSheet(track: Track, playlistId: String?, isBook: Boolean, selection: Se
                 )
                 SheetItem(Icons.Rounded.Add, "Новый плейлист…") { newPlaylist = true }
                 playlists.forEach { p ->
-                    SheetItem(Icons.Rounded.LibraryMusic, p.name) {
-                        Library.addToPlaylist(p.id, track.path)
+                    val already = track.path in p.paths
+                    SheetItem(
+                        if (already) Icons.Rounded.Check else Icons.Rounded.LibraryMusic,
+                        if (already) p.name + " — уже есть" else p.name,
+                    ) {
+                        if (!already) Library.addToPlaylist(p.id, track.path)
                         onDismiss()
                     }
                 }
@@ -230,7 +242,12 @@ fun BookSheet(book: Book, onDismiss: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     val context = LocalContext.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+        ) {
             SheetHeader(book.coverPath, book.title, book.author.ifBlank { "Аудиокнига" }, Icons.Rounded.Headphones)
             SheetItem(Icons.Rounded.PlayArrow, if (p != null && !p.finished) "Продолжить" else "Слушать") {
                 PlayerHolder.playBook(book)

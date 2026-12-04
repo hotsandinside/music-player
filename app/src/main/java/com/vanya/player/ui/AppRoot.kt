@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Folder
@@ -78,6 +79,7 @@ sealed interface Sub {
     data class Artist(val name: String) : Sub
     data class Album(val name: String) : Sub
     data class PlaylistSub(val id: String) : Sub
+    data class AddToPlaylist(val id: String) : Sub
     data class BookSub(val id: String) : Sub
     data object Hidden : Sub
 }
@@ -344,6 +346,7 @@ private fun SubScreen(sub: Sub, lib: LibraryState, ui: PlayerUi, nav: Nav) {
                 playlistId = pl.id,
                 swipe = false,
                 icon = Icons.Rounded.LibraryMusic,
+                onAddTracks = { nav.open(Sub.AddToPlaylist(pl.id)) },
                 actions = {
                     IconButton(onClick = { confirmDelete = true }) {
                         Icon(Icons.Rounded.Delete, contentDescription = "Удалить плейлист")
@@ -366,6 +369,7 @@ private fun SubScreen(sub: Sub, lib: LibraryState, ui: PlayerUi, nav: Nav) {
                 )
             }
         }
+        is Sub.AddToPlaylist -> AddToPlaylistScreen(sub.id, lib, nav)
         is Sub.BookSub -> BookDetailScreen(lib.books.find { it.id == sub.id }, ui, nav)
         Sub.Hidden -> HiddenScreen(lib, nav)
     }
@@ -382,6 +386,7 @@ fun TrackListScreen(
     swipe: Boolean = true,
     circle: Boolean = false,
     icon: ImageVector = Icons.Rounded.MusicNote,
+    onAddTracks: (() -> Unit)? = null,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
     val played by Library.played.collectAsState()
@@ -391,6 +396,11 @@ fun TrackListScreen(
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             BackBar(nav.back, actions = {
+                if (onAddTracks != null && !sel.active) {
+                    IconButton(onClick = onAddTracks) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Добавить треки")
+                    }
+                }
                 if (tracks.isNotEmpty() && !sel.active) {
                     IconButton(onClick = { sel.start() }) {
                         Icon(Icons.Rounded.CheckBox, contentDescription = "Выбрать несколько")
@@ -422,7 +432,26 @@ fun TrackListScreen(
             }
         }
         if (tracks.isEmpty()) {
-            item { EmptyState(Icons.Rounded.MusicNote, "Пока пусто", "Добавить трек можно долгим нажатием на нём → «Добавить в плейлист».") }
+            if (onAddTracks != null) {
+                item {
+                    EmptyState(Icons.Rounded.LibraryMusic, "Плейлист пустой", "Нажми кнопку ниже и отметь треки, которые сюда добавить.")
+                }
+                item {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                        Button(
+                            onClick = onAddTracks,
+                            modifier = Modifier.height(52.dp),
+                            shape = LocalLook.current.buttonShape,
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null)
+                            Spacer(Modifier.size(8.dp))
+                            Text("Добавить треки")
+                        }
+                    }
+                }
+            } else {
+                item { EmptyState(Icons.Rounded.MusicNote, "Пока пусто", "Добавить трек можно долгим нажатием на нём → «Добавить в плейлист».") }
+            }
         } else {
             item {
                 PlayShuffleRow(
