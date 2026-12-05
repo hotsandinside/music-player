@@ -45,7 +45,14 @@ data class Book(
     }
 }
 
-data class Playlist(val id: String, val name: String, val paths: List<String>)
+data class Playlist(
+    val id: String,
+    val name: String,
+    val paths: List<String>,
+    /** Сколько раз плейлист включали — для сортировки по популярности. */
+    val plays: Int = 0,
+    val lastPlayed: Long = 0L,
+)
 
 data class BookProgress(
     val trackIndex: Int,

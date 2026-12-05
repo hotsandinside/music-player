@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.vanya.player.data.Library
 import com.vanya.player.model.Category
 import com.vanya.player.model.LibraryState
+import com.vanya.player.model.Playlist
 import com.vanya.player.model.Track
 import com.vanya.player.playback.PlayerHolder
 import com.vanya.player.util.formatLong
@@ -52,6 +53,13 @@ enum class MusicView(val label: String) {
     ARTISTS("Исполнители"),
     ALBUMS("Альбомы"),
     PLAYLISTS("Плейлисты"),
+}
+
+enum class PlaylistSort(val label: String) {
+    POPULAR("Сначала популярные"),
+    NAME("По алфавиту"),
+    SIZE("Сначала большие"),
+    RECENT("Сначала новые"),
 }
 
 enum class SortMode(val label: String) {
@@ -75,6 +83,23 @@ fun sortTracks(list: List<Track>, sort: SortMode): List<Track> = when (sort) {
 
 private fun count(n: Int) = plural(n, "трек", "трека", "треков")
 
+fun sortPlaylists(list: List<Playlist>, lib: LibraryState, sort: PlaylistSort): List<Playlist> {
+    fun size(p: Playlist) = p.paths.count { it in lib.byPath }
+    return when (sort) {
+        // Сначала те, что включают чаще; при равенстве — те, что слушали недавно.
+        PlaylistSort.POPULAR -> list.sortedWith(
+            compareByDescending<Playlist> { it.plays }
+                .thenByDescending { it.lastPlayed }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
+        )
+        PlaylistSort.NAME -> list.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        PlaylistSort.SIZE -> list.sortedWith(
+            compareByDescending<Playlist> { size(it) }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
+        )
+        PlaylistSort.RECENT -> list.asReversed()
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MusicScreen(lib: LibraryState, ui: PlayerUi, nav: Nav) {
@@ -86,6 +111,12 @@ fun MusicScreen(lib: LibraryState, ui: PlayerUi, nav: Nav) {
     }
     var query by rememberSaveable { mutableStateOf("") }
     var sortMenu by remember { mutableStateOf(false) }
+    var plSort by remember {
+        mutableStateOf(
+            PlaylistSort.entries.firstOrNull { it.name == Library.getString("playlist_sort", "RECENT") }
+                ?: PlaylistSort.RECENT,
+        )
+    }
     var newPlaylist by remember { mutableStateOf(false) }
     val scanning by Library.scanning.collectAsState()
     val played by Library.played.collectAsState()
@@ -129,24 +160,41 @@ fun MusicScreen(lib: LibraryState, ui: PlayerUi, nav: Nav) {
                         Icon(Icons.Rounded.CheckBox, contentDescription = "Выбрать несколько")
                     }
                 }
-                if (showTracks) {
+                val showPlaylistSort = !showTracks && view == MusicView.PLAYLISTS && playlists.size > 1
+                if (showTracks || showPlaylistSort) {
                     Box {
                         IconButton(onClick = { sortMenu = true }) {
                             Icon(Icons.Rounded.SwapVert, contentDescription = "Сортировка")
                         }
                         DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                            SortMode.entries.forEach { m ->
-                                DropdownMenuItem(
-                                    text = { Text(m.label) },
-                                    onClick = {
-                                        sort = m
-                                        Library.putString("music_sort", m.name)
-                                        sortMenu = false
-                                    },
-                                    leadingIcon = {
-                                        if (m == sort) Icon(Icons.Rounded.Check, contentDescription = null)
-                                    },
-                                )
+                            if (showTracks) {
+                                SortMode.entries.forEach { m ->
+                                    DropdownMenuItem(
+                                        text = { Text(m.label) },
+                                        onClick = {
+                                            sort = m
+                                            Library.putString("music_sort", m.name)
+                                            sortMenu = false
+                                        },
+                                        leadingIcon = {
+                                            if (m == sort) Icon(Icons.Rounded.Check, contentDescription = null)
+                                        },
+                                    )
+                                }
+                            } else {
+                                PlaylistSort.entries.forEach { m ->
+                                    DropdownMenuItem(
+                                        text = { Text(m.label) },
+                                        onClick = {
+                                            plSort = m
+                                            Library.putString("playlist_sort", m.name)
+                                            sortMenu = false
+                                        },
+                                        leadingIcon = {
+                                            if (m == plSort) Icon(Icons.Rounded.Check, contentDescription = null)
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -228,11 +276,17 @@ fun MusicScreen(lib: LibraryState, ui: PlayerUi, nav: Nav) {
                     item {
                         GroupRow("Новый плейлист", "Собери свою подборку", null, Icons.Rounded.Add, onClick = { newPlaylist = true })
                     }
-                    items(playlists, key = { "p:" + it.id }) { p ->
+                    val ordered = sortPlaylists(playlists, lib, plSort)
+                    items(ordered, key = { "p:" + it.id }) { p ->
                         val ts = p.paths.mapNotNull { lib.byPath[it] }
+                        val base = "${count(ts.size)} · ${formatLong(ts.sumOf { it.durationMs })}"
                         GroupRow(
                             p.name,
-                            "${count(ts.size)} · ${formatLong(ts.sumOf { it.durationMs })}",
+                            if (plSort == PlaylistSort.POPULAR && p.plays > 0) {
+                                "$base · ${plural(p.plays, "прослушивание", "прослушивания", "прослушиваний")}"
+                            } else {
+                                base
+                            },
                             ts.firstOrNull()?.path,
                             Icons.Rounded.LibraryMusic,
                             onClick = { nav.open(Sub.PlaylistSub(p.id)) },

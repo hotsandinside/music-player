@@ -372,6 +372,16 @@ object Library {
         savePlaylists()
     }
 
+    /** Запоминает, что плейлист включили. */
+    fun notePlaylistPlayed(id: String) {
+        _playlists.update { list ->
+            list.map {
+                if (it.id == id) it.copy(plays = it.plays + 1, lastPlayed = System.currentTimeMillis()) else it
+            }
+        }
+        savePlaylists()
+    }
+
     fun deletePlaylist(id: String) {
         _playlists.update { list -> list.filter { it.id != id } }
         savePlaylists()
@@ -384,6 +394,8 @@ object Library {
                 put("id", p.id)
                 put("name", p.name)
                 put("paths", JSONArray(p.paths))
+                put("plays", p.plays)
+                put("lastPlayed", p.lastPlayed)
             })
         }
         prefs.edit().putString("playlists", arr.toString()).apply()
@@ -394,7 +406,13 @@ object Library {
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             val ps = o.getJSONArray("paths")
-            Playlist(o.getString("id"), o.getString("name"), (0 until ps.length()).map { ps.getString(it) })
+            Playlist(
+                id = o.getString("id"),
+                name = o.getString("name"),
+                paths = (0 until ps.length()).map { ps.getString(it) },
+                plays = o.optInt("plays"),
+                lastPlayed = o.optLong("lastPlayed"),
+            )
         }
     } catch (_: Exception) {
         emptyList()

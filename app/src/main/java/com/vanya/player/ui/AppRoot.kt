@@ -455,8 +455,14 @@ fun TrackListScreen(
         } else {
             item {
                 PlayShuffleRow(
-                    onPlay = { PlayerHolder.playTracks(tracks, 0) },
-                    onShuffle = { PlayerHolder.playTracks(tracks, 0, shuffle = true) },
+                    onPlay = {
+                        playlistId?.let { Library.notePlaylistPlayed(it) }
+                        PlayerHolder.playTracks(tracks, 0)
+                    },
+                    onShuffle = {
+                        playlistId?.let { Library.notePlaylistPlayed(it) }
+                        PlayerHolder.playTracks(tracks, 0, shuffle = true)
+                    },
                 )
             }
             items(tracks.size, key = { tracks[it].path }) { i ->
@@ -467,7 +473,14 @@ fun TrackListScreen(
                         current = ui.mediaId == t.path,
                         playing = ui.isPlaying,
                         isNew = t.isNew(played, now),
-                        onClick = { if (sel.active) sel.toggle(t.path) else PlayerHolder.playTracks(tracks, i) },
+                        onClick = {
+                            if (sel.active) {
+                                sel.toggle(t.path)
+                            } else {
+                                playlistId?.let { Library.notePlaylistPlayed(it) }
+                                PlayerHolder.playTracks(tracks, i)
+                            }
+                        },
                         onLongClick = { if (sel.active) sel.toggle(t.path) else nav.trackMenu(t, playlistId) },
                         selected = if (sel.active) sel.isSelected(t.path) else null,
                     )
